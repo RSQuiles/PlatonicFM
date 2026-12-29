@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "platonic_align"
+version = "0.1.0"
+description = "Null-calibrated representational alignment analysis of single-cell foundation models"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+# Core deps are deliberately light: this package must also install into every
+# per-model extraction environment (scGPT, Geneformer, UCE, ...) without
+# fighting their pinned versions. torch is assumed to be provided by that env.
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "anndata",
+    "pyyaml",
+    "typer",
+]
+
+[project.optional-dependencies]
+analysis = ["torch>=2.0", "scikit-learn", "matplotlib", "pyarrow", "scanpy"]
+census = ["cellxgene-census"]
+dev = ["pytest", "calibrated-similarity", "scanpy", "scikit-learn", "matplotlib"]
+
+[project.scripts]
+platonic-align = "platonic_align.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/platonic_align"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

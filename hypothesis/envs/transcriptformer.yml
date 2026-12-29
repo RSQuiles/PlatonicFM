@@ -1,0 +1,14 @@
+# TranscriptFormer. Weights: checkpoints/transcriptformer/tf_{sapiens,exemplar,metazoa} (scripts/fetch_assets.sh tf,
+# copied over). After creating: pip install -e <hypothesis> --no-deps
+name: pfm-transcriptformer
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - transcriptformer
+      - anndata
+      - pyyaml
+      - typer
+      - pandas
+      - scipy

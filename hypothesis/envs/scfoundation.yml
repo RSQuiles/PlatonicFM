@@ -1,0 +1,18 @@
+# scFoundation. Code: git clone https://github.com/biomap-research/scFoundation ~/repos/scFoundation (GitHub is reachable).
+# Weights: checkpoints/scFoundation/models.ckpt, downloaded in a browser from the SharePoint link in the repo's
+# model/README.md and copied over. Then: pip install -e <hypothesis> --no-deps
+name: pfm-scfoundation
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch>=2.0
+      - einops
+      - local-attention
+      - anndata
+      - scanpy
+      - pyyaml
+      - typer
+      - pandas
+      - scipy

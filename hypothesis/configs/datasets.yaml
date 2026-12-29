@@ -1,0 +1,75 @@
+# Probe datasets. Every model embeds exactly these cells.
+#   regime   id  = in-distribution for (nearly) all models (CELLxGENE human, the pretraining corpus of most)
+#            ood = out-of-distribution for most (other species, perturbation screens)
+#   source   synthetic | h5ad (path/url) | census (CELLxGENE Census; `pip install -e .[census]`)
+# Note: mouse data is in-distribution for UCE and TranscriptFormer-exemplar/-metazoa (trained on mouse).
+# The plots report regime per dataset; interpret per model with this in mind.
+
+datasets:
+  synthetic_1k:            # smoke tests only
+    source: synthetic
+    n_cells: 1000
+    n_genes: 2000
+    n_types: 8
+    species: human
+    regime: id
+    label_key: cell_type
+    batch_key: batch
+
+  census_human_5k:
+    source: census
+    organism: homo_sapiens
+    census_version: "2025-11-08"   # "stable" on 2026-12-29; pinned for reproducibility
+    obs_value_filter: "is_primary_data == True and disease == 'normal' and assay == \"10x 3' v3\""
+    stratify_by: cell_type
+    label_key: cell_type
+    batch_key: dataset_id
+    n_cells: 5000
+    min_class_size: 50
+    max_classes: 100
+    min_genes: 200
+    species: human
+    regime: id
+
+  tabula_sapiens_5k:       # optional alternative ID set from a local CELLxGENE download
+    source: h5ad
+    path: tabula_sapiens.h5ad          # relative to paths.raw
+    counts_layer: raw                  # CELLxGENE h5ads keep raw counts in .raw
+    presample: 200000
+    stratify_by: cell_type
+    label_key: cell_type
+    batch_key: donor_id
+    n_cells: 5000
+    min_class_size: 50
+    max_classes: 100
+    species: human
+    regime: id
+
+  census_mouse_5k:
+    source: census
+    organism: mus_musculus
+    census_version: "2025-11-08"   # "stable" on 2026-12-29; pinned for reproducibility
+    obs_value_filter: "is_primary_data == True and disease == 'normal' and assay == \"10x 3' v3\""
+    stratify_by: cell_type
+    label_key: cell_type
+    batch_key: dataset_id
+    n_cells: 5000
+    min_class_size: 50
+    max_classes: 100
+    species: mouse
+    regime: ood
+
+  replogle_k562_5k:        # genome-scale Perturb-seq, essential genes (scPerturb release)
+    source: h5ad
+    url: https://zenodo.org/record/7041849/files/ReplogleWeissman2022_K562_essential.h5ad
+    path: ReplogleWeissman2022_K562_essential.h5ad
+    presample: 300000
+    gene_id_col: ensembl_id            # check the var columns of the downloaded file
+    stratify_by: perturbation
+    label_key: perturbation
+    batch_key: null
+    n_cells: 5000
+    max_classes: 50                    # most frequent perturbations (incl. control)
+    min_class_size: 50
+    species: human
+    regime: ood

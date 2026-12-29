@@ -1,0 +1,8 @@
+# Relative paths resolve against the project root (hypothesis/).
+# On the cluster, point these at scratch / project storage.
+probes: data/probes          # standardised probe .h5ad files
+raw: data/raw                # downloads (h5ad sources, ortholog table)
+embeddings: embeddings       # {dataset}/{model}/layer_XXX.npy
+results: results             # {dataset}/alignment.parquet, performance.parquet, figures/
+checkpoints: checkpoints     # model weights (relative 'checkpoint' entries in models.yaml)
+work: work                   # per-model scratch (tokenised data, intermediate h5ad)

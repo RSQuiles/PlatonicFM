@@ -1,0 +1,179 @@
+# Model registry. Keys per model:
+#   adapter      geneformer | scgpt | scfoundation | uce | transcriptformer | baselines
+#   family       grouping for plots (fixed colour per family)
+#   n_params     for the scaling axis. Values marked "approx" are my estimates from the
+#                architectures; values marked "verify" are from memory of the papers. Check both before plotting.
+#   env          conda env activated by the SLURM job (see envs/)
+#   checkpoint   relative paths resolve against paths.checkpoints (configs/paths.yaml)
+#   species      species the model handles natively; others are mapped to human orthologs
+#   analysis_layers  layer selection for the layer-grid analysis (overrides analysis.yaml grid.layers)
+#   slurm        per-model overrides of configs/slurm.yaml (time, mem, gpu_type, ...)
+# C2S-Scale, Tahoe-X1 and AIDO.Cell are deliberately excluded from this first version.
+
+defaults:
+  batch_size: 16
+  species: [human]
+  store_dtype: float16
+  gpu: true
+
+models:
+  # ---------------------------------------------------------------- Geneformer (scaling family)
+  geneformer-v1-10m:
+    adapter: geneformer
+    family: Geneformer
+    n_params: 1.0e+7
+    env: pfm-geneformer
+    checkpoint: Geneformer/Geneformer-V1-10M        # scripts/fetch_assets.sh geneformer
+    model_version: V1
+    pooling: mean
+  geneformer-v2-104m:
+    adapter: geneformer
+    family: Geneformer
+    n_params: 1.04e+8
+    env: pfm-geneformer
+    checkpoint: Geneformer/Geneformer-V2-104M
+    model_version: V2
+    pooling: mean
+  geneformer-v2-316m:
+    adapter: geneformer
+    family: Geneformer
+    n_params: 3.16e+8
+    env: pfm-geneformer
+    checkpoint: Geneformer/Geneformer-V2-316M
+    model_version: V2
+    pooling: mean
+    batch_size: 8
+    analysis_layers: "stride:2"
+
+  # ---------------------------------------------------------------- scGPT
+  scgpt-human:
+    adapter: scgpt
+    family: scGPT
+    n_params: 5.1e+7          # approx (12 layers x 512 + 60k-gene embedding table)
+    env: pfm-scgpt
+    checkpoint: scGPT_human   # folder with args.json, best_model.pt, vocab.json (whole-human model)
+    max_length: 1200
+    pooling: cls
+    batch_size: 32
+
+  # ---------------------------------------------------------------- scFoundation
+  scfoundation-100m:
+    adapter: scfoundation
+    family: scFoundation
+    n_params: 1.0e+8
+    env: pfm-scfoundation
+    repo: ~/repos/scFoundation                 # git clone https://github.com/biomap-research/scFoundation
+    checkpoint: scFoundation/models.ckpt
+    tgthighres: t4
+    pool: all
+    batch_size: 4
+
+  # ---------------------------------------------------------------- UCE (depth scaling: 4 vs 33 layers)
+  uce-4l:
+    adapter: uce
+    family: UCE
+    n_params: 8.0e+7          # approx (4 x 1280-d blocks)
+    env: pfm-uce
+    species: [human, mouse]
+    repo: ~/repos/UCE                          # git clone https://github.com/snap-stanford/UCE
+    model_files: UCE/model_files               # scripts/fetch_assets.sh uce (weights = model_files/4layer_model.torch)
+    nlayers: 4
+    batch_size: 25
+  uce-33l:
+    adapter: uce
+    family: UCE
+    n_params: 6.5e+8
+    env: pfm-uce
+    species: [human, mouse]
+    repo: ~/repos/UCE
+    model_files: UCE/model_files
+    checkpoint: UCE/33l_8ep_1024t_1280.torch   # scripts/fetch_assets.sh uce (figshare file 43423236)
+    nlayers: 33
+    batch_size: 8
+    analysis_layers: "stride:4"
+    slurm: {time: "08:00:00", mem: 96G}
+
+  # ---------------------------------------------------------------- TranscriptFormer (3 sizes)
+  # `transcriptformer download tf-sapiens|tf-exemplar|tf-metazoa` -> checkpoints/tf_*
+  # layers: indices passed to --embedding-layer-index (one inference run each; -1 = last)
+  tf-sapiens:
+    adapter: transcriptformer
+    family: TranscriptFormer
+    n_params: 3.68e+8         # verify
+    env: pfm-transcriptformer
+    checkpoint: transcriptformer/tf_sapiens
+    species: [human]
+    layers: [-1]
+    batch_size: 8
+  tf-exemplar:
+    adapter: transcriptformer
+    family: TranscriptFormer
+    n_params: 5.42e+8         # verify
+    env: pfm-transcriptformer
+    checkpoint: transcriptformer/tf_exemplar
+    species: [human, mouse]
+    layers: [-1]
+    batch_size: 8
+  tf-metazoa:
+    adapter: transcriptformer
+    family: TranscriptFormer
+    n_params: 4.44e+8         # verify
+    env: pfm-transcriptformer
+    checkpoint: transcriptformer/tf_metazoa
+    species: [human, mouse]
+    layers: [-1]
+    batch_size: 8
+
+  # ---------------------------------------------------------------- architecture-only controls
+  geneformer-v2-104m-random:
+    adapter: geneformer
+    family: random-init
+    n_params: 1.04e+8
+    env: pfm-geneformer
+    checkpoint: Geneformer/Geneformer-V2-104M   # config only; weights re-initialised
+    model_version: V2
+    pooling: mean
+    random_init: true
+  scgpt-human-random:
+    adapter: scgpt
+    family: random-init
+    n_params: 5.1e+7
+    env: pfm-scgpt
+    checkpoint: scGPT_human
+    pooling: cls
+    random_init: true
+    batch_size: 32
+
+  # ---------------------------------------------------------------- parameter-free / classical baselines
+  pca50:
+    adapter: baselines
+    family: baseline
+    method: pca
+    n_hvg: 2000
+    n_components: 50
+    env: platonic_align
+    gpu: false
+    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+  hvg2000:
+    adapter: baselines
+    family: baseline
+    method: hvg
+    n_hvg: 2000
+    env: platonic_align
+    gpu: false
+    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+  random-proj512:
+    adapter: baselines
+    family: baseline
+    method: random_proj
+    n_components: 512
+    env: platonic_align
+    gpu: false
+    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+  scvi:
+    adapter: baselines
+    family: baseline
+    method: scvi
+    n_latent: 30
+    max_epochs: 200
+    env: pfm-scvi

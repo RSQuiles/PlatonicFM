@@ -1,0 +1,20 @@
+# Analysis env (evaluate / align / extras / plot) and CPU baselines (pca50, hvg2000, random-proj512).
+# conda env create -f envs/platonic_align.yml && conda activate platonic_align && pip install -e ".[analysis,census]"
+name: platonic_align
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch>=2.1
+      - numpy
+      - scipy
+      - pandas
+      - anndata
+      - scanpy
+      - scikit-learn
+      - matplotlib
+      - pyarrow
+      - pyyaml
+      - typer
+      - cellxgene-census

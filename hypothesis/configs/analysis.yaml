@@ -1,0 +1,34 @@
+# Calibrated alignment analysis (Groger et al. 2026).
+device: cuda
+K: 500            # permutations (paper: 200-500)
+alpha: 0.05       # level of the critical value tau_alpha
+seed: 0           # the same K permutations are shared by every pair and every layer
+cell_set: global  # global = cells embedded by all models (comparable n); pairwise = per-pair intersection
+
+metrics:
+  # final layer (each model's own cell embedding), scalar calibration
+  final:
+    - {name: mknn, k: 10}
+    - {name: mknn, k: 50}
+    - {name: cycle_knn, k: 10}
+    - {name: cknna, k: 10}
+    - {name: cka_linear}
+    - {name: cka_rbf, sigma_frac: 1.0}
+    - {name: cka_unbiased}
+    - {name: rsa, dissimilarity: correlation}
+    - {name: svcca, var_explained: 0.99, max_dim: 200}
+    - {name: pwcca, var_explained: 0.99, max_dim: 200}
+    - {name: procrustes}
+  # layer grid, aggregation-aware calibration of the max over layer pairs
+  grid:
+    - {name: mknn, k: 10}
+    - {name: cknna, k: 10}
+    - {name: cka_linear}
+
+grid:
+  enabled: true
+  layers: all     # all | stride:N | [list]; per-model override: analysis_layers in models.yaml
+  agg: max        # max | mean | diag_max
+
+# families left out when summarising "alignment to the other models" (convergence plots)
+exclude_from_reference_families: [baseline, random-init]

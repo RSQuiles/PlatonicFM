@@ -1,0 +1,21 @@
+# UCE. Code: git clone https://github.com/snap-stanford/UCE ~/repos/UCE && pip install -r ~/repos/UCE/requirements.txt
+# Weights and token files: checkpoints/UCE/model_files/ + checkpoints/UCE/33l_8ep_1024t_1280.torch (figshare, browser
+# download; `bash scripts/fetch_assets.sh uce` verifies md5 and unpacks). The adapter links them into
+# ~/repos/UCE/model_files, so nothing is downloaded on the compute nodes.
+# pip install -e <hypothesis> --no-deps
+name: pfm-uce
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch>=2.0
+      - accelerate
+      - anndata
+      - scanpy
+      - pyyaml
+      - typer
+      - pandas
+      - scipy
+      - tqdm
+      - requests

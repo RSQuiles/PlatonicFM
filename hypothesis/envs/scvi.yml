@@ -1,0 +1,12 @@
+# scVI baseline.  pip install -e <hypothesis> --no-deps
+name: pfm-scvi
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - scvi-tools
+      - anndata
+      - scanpy
+      - pyyaml
+      - typer

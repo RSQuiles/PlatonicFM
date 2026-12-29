@@ -1,0 +1,19 @@
+# Geneformer V1/V2. Weights + tokenizer package come from checkpoints/Geneformer (scripts/fetch_assets.sh geneformer,
+# run on a machine with internet and copied over). After creating:
+#   pip install -e checkpoints/Geneformer          # the `geneformer` package (tokenizer dictionaries)
+#   pip install -e <hypothesis> --no-deps
+name: pfm-geneformer
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch>=2.1
+      - transformers>=4.40
+      - datasets
+      - anndata
+      - scanpy
+      - pyyaml
+      - typer
+      - pandas
+      - scipy

@@ -1,0 +1,19 @@
+# scGPT. torch / torchtext versions must match (scgpt imports torchtext).
+# Checkpoint: checkpoints/scGPT_human (args.json, best_model.pt, vocab.json), from scripts/fetch_assets.sh scgpt
+# (Google Drive, copied over). Then: pip install -e <hypothesis> --no-deps
+# Optional: flash-attn==1.0.4 and set use_fast_transformer: true in models.yaml (not needed).
+name: pfm-scgpt
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch==2.1.2
+      - torchtext==0.16.2
+      - scgpt
+      - anndata
+      - scanpy
+      - pyyaml
+      - typer
+      - pandas
+      - scipy
