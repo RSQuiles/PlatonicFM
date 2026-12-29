@@ -1,11 +1,12 @@
 .venv/
 __pycache__/
 *.egg-info/
-data/
-embeddings/
-results/
-checkpoints/
-work/
-slurm/jobs/
-slurm/logs/
 .pytest_cache/
+# project-root artifact dirs (anchored so they do not match src/platonic_align/{data,embeddings})
+/data/
+/embeddings/
+/results/
+/checkpoints/
+/work/
+/slurm/jobs/
+/slurm/logs/

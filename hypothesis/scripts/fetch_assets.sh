@@ -144,6 +144,12 @@ if [ "${UCE_MANUAL:-0}" = 1 ]; then
   echo "  protein_embeddings.tar.gz into $CKPT/UCE/model_files/, and 33l_8ep_1024t_1280.torch into $CKPT/UCE/."
   echo "  Then re-run: bash scripts/fetch_assets.sh uce   (checks md5 sums, unpacks protein_embeddings)"
 fi
+if [ ! -s "$RAW/ReplogleWeissman2022_K562_essential.h5ad" ]; then
+  echo
+  echo "  Replogle: Zenodo refused the scripted download (HTTP 403). In a browser open"
+  echo "    https://zenodo.org/records/7041849   (scPerturb)"
+  echo "  download ReplogleWeissman2022_K562_essential.h5ad (1.5 GB) into $RAW/"
+fi
 if [ ! -e "$CKPT/scFoundation/models.ckpt" ]; then
   echo
   echo "  scFoundation is browser-only: open the SharePoint link in scFoundation/model/README.md"

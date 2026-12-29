@@ -87,10 +87,12 @@ def test_check(cfg_dir, tmp_path):
     args = ["--config-dir", str(cfg_dir), "check", "--models", "uce-33l,pca50", "--datasets", "synthetic_1k",
             "--no-envs"]
     r = CliRunner().invoke(app, args, catch_exceptions=False)
-    assert r.exit_code == 1 and "MISSING" in r.output and "model_files" in r.output
+    assert r.exit_code == 1 and "MISSING" in r.output and "uce:all_tokens.torch" in r.output
     _run(cfg_dir, "prepare-data", "--dataset", "synthetic_1k")
     ck = tmp_path / "checkpoints" / "UCE"
-    (ck / "model_files").mkdir(parents=True)
+    (ck / "model_files" / "protein_embeddings").mkdir(parents=True)
+    for f in ("species_chrom.csv", "species_offsets.pkl", "all_tokens.torch"):
+        (ck / "model_files" / f).touch()
     (ck / "33l_8ep_1024t_1280.torch").touch()
     repo = tmp_path / "repos" / "UCE"
     repo.mkdir(parents=True)

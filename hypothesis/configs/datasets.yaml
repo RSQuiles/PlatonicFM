@@ -21,6 +21,8 @@ datasets:
     organism: homo_sapiens
     census_version: "2025-11-08"   # "stable" on 2026-12-29; pinned for reproducibility
     obs_value_filter: "is_primary_data == True and disease == 'normal' and assay == \"10x 3' v3\""
+    pool_blocks: 250                   # sample within 250 random runs of 4096 consecutive cells: Census reads
+    block_size: 4096                   # whole tiles (~29 MB per isolated cell), see data/prepare.py
     stratify_by: cell_type
     label_key: cell_type
     batch_key: dataset_id
@@ -50,6 +52,8 @@ datasets:
     organism: mus_musculus
     census_version: "2025-11-08"   # "stable" on 2026-12-29; pinned for reproducibility
     obs_value_filter: "is_primary_data == True and disease == 'normal' and assay == \"10x 3' v3\""
+    pool_blocks: 250                   # sample within 250 random runs of 4096 consecutive cells: Census reads
+    block_size: 4096                   # whole tiles (~29 MB per isolated cell), see data/prepare.py
     stratify_by: cell_type
     label_key: cell_type
     batch_key: dataset_id

@@ -46,6 +46,12 @@ def model_requirements(spec: Dict[str, Any], paths: Dict[str, Path]) -> Dict[str
     if spec.get("adapter") == "geneformer" and spec.get("checkpoint"):
         # the tokenizer package (pip install -e checkpoints/Geneformer) lives one level above the model folders
         req["geneformer_pkg"] = req["checkpoint"].parent / "geneformer"
+    if spec.get("adapter") == "uce" and "model_files" in req:
+        mf = req.pop("model_files")
+        for f in ("species_chrom.csv", "species_offsets.pkl", "all_tokens.torch", "protein_embeddings"):
+            req[f"uce:{f}"] = mf / f
+        if "checkpoint" not in req:
+            req["checkpoint"] = mf / "4layer_model.torch"
     return req
 
 

@@ -87,6 +87,8 @@ Manual (browser-only) downloads that `fetch_assets.sh` reports as MISSING:
 * **scFoundation**: `models.ckpt` from the SharePoint folder in
   [scFoundation/model/README.md](https://github.com/biomap-research/scFoundation/blob/main/model/README.md)
   → `checkpoints/scFoundation/models.ckpt`.
+* **Replogle K562** (Zenodo answered scripted downloads with HTTP 403): `ReplogleWeissman2022_K562_essential.h5ad`
+  from <https://zenodo.org/records/7041849> → `data/raw/`, then `platonic-align prepare-data --dataset replogle_k562_5k`.
 * **scGPT** (only if `gdown` failed): the whole-human folder from the scGPT README → `checkpoints/scGPT_human/`.
 
 Copy to the cluster (code + `data/` + `checkpoints/`, ~30 GB; `rsync` resumes if interrupted):
@@ -100,6 +102,12 @@ rsync -avP --exclude .venv --exclude __pycache__ --exclude work --exclude slurm/
 
 ```bash
 cd <project-dir>/hypothesis
+CONDA_SETUP="module load miniforge3" bash scripts/setup_cluster_envs.sh    # all envs + import tests + check
+```
+
+The script does the following (shown for reference, or to run by hand):
+
+```bash
 git clone https://github.com/snap-stanford/UCE ~/repos/UCE
 git clone https://github.com/biomap-research/scFoundation ~/repos/scFoundation
 for e in platonic_align geneformer scgpt scfoundation uce transcriptformer scvi; do conda env create -f envs/$e.yml; done
