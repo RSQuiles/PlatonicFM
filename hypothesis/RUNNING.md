@@ -21,13 +21,15 @@ Run the scripts on the login node, from anywhere:
 bash scripts/00_check.sh                 # 0. files, repos, probes, envs + calibration sanity check (--no-sanity to skip)
 bash scripts/01_extract.sh               # 1. submit extraction (skips pairs already extracted)
 bash scripts/02_analysis.sh              # 2. one analysis job per dataset; refuses while embeddings are missing
+bash scripts/03_umap.sh                  #    optional sanity check: UMAP of every model's embedding (CPU job)
 ```
 
 | Script | Options |
 |---|---|
 | `00_check.sh` | `--no-sanity` |
 | `01_extract.sh` | `--group pair\|model\|all`, `--local` (run here in sequence), `--dry-run`, `--overwrite`, `--time HH:MM:SS`, `--skip-check` |
-| `02_analysis.sh` | `--dry-run`, `--force` (analyse whatever is extracted so far), `--local` (run here in sequence, e.g. in an interactive GPU session), `--local --quick` (K=99, no layer grid) |
+| `02_analysis.sh` | `--group dataset\|all`, `--time HH:MM:SS`, `--dry-run`, `--force` (analyse whatever is extracted so far), `--local` (run here in sequence, e.g. in an interactive GPU session), `--local --quick` (K=99, no layer grid) |
+| `03_umap.sh` | `--models a,b` and `--datasets x,y` (override `run.conf`), `--local`, `--dry-run`, `--layer N`, `--color a,b` (with `--local`), `--overwrite` (with `--local`) |
 
 ### Test run in an interactive GPU session
 
@@ -62,6 +64,17 @@ bash scripts/02_analysis.sh --local --quick --force   # quick analysis of whatev
 - **Re-submitting** with the same command only redoes the missing pairs.
 
 Progress at any time: `platonic-align status --models ... --datasets ...`, which prints a model × dataset table (`ok <layers>L <cells>c` or `MISSING`).
+
+### Analysis grouping (`02_analysis.sh --group`)
+
+| Group | Jobs | Job name |
+|---|---|---|
+| `dataset` (default, `ANALYSIS_GROUP` in `run.conf`) | one per dataset, in parallel | `pfm_analysis__<dataset>` |
+| `all` | one job, datasets in sequence | `pfm_analysis_all` |
+
+- **Steps per dataset.** In both modes each dataset runs `evaluate → align → extras → plot` as one wrapped step, with the same banners, per-step log (`slurm/logs/steps/<job>_<jobid>/analysis__<dataset>.log`) and summary as extraction.
+- **Failures.** A failing sub-step stops that dataset only; the next dataset still runs, and the job exits non-zero.
+- **Time limit for `all`.** The `analysis:` time limit (10 h) times the number of datasets, capped at `max_time`; `--time` overrides it.
 
 ### The underlying commands
 
@@ -103,7 +116,7 @@ Each job does the following:
 | TranscriptFormer (3 models) | **final layer only** | the model's own cell embedding | none |
 | PCA50, HVG2000, random projection, scVI | 1 | none (direct output) | none |
 
-- **TranscriptFormer layers.** Its CLI produces one layer per inference pass. The default is `layers: [-1]`. To store intermediate layers, list them in `configs/models.yaml`, e.g. `layers: [4, 8, 12, -1]`; extraction time grows proportionally.
+- **TranscriptFormer layers.** Its CLI (`transcriptformer inference`) only returns the final-layer cell embedding and has no layer selection, so one layer is stored. Intermediate layers would need forward hooks through its Python API (not implemented).
 - **Disk.** One layer for 5,000 cells at 1,024 dims takes about 10 MB, so each model needs about 0.1–0.4 GB.
 
 ## Analysis steps and saved results
@@ -138,6 +151,38 @@ Tables are saved as CSV instead of parquet if `pyarrow` is missing.
 **Not generated yet:**
 - **Layer × layer heatmaps.** The `.npz` matrices are saved and `plotting.layer_grid` exists, but `plot` does not call it.
 - **A combined ID vs OOD figure** (each model's alignment on human vs mouse). Figures are per dataset, so for now compare the `scale_*` figures side by side.
+
+## UMAP sanity check (`scripts/03_umap.sh`)
+
+A visual check that each embedding is sensible before trusting the alignment numbers: do cell types form groups, and is anything (source dataset, sequencing depth) dominating?
+
+**How it works** (`src/platonic_align/umap_plots.py`, command `platonic-align umap`):
+1. **Embedding.** For each model, load the stored embedding (final layer by default; `--layer N` for another), as-is.
+2. **PCA.** If it is wider than 50 dimensions, reduce it with PCA to 50 (`--n-pcs`).
+3. **Graph and UMAP.** Build a 15-nearest-neighbour graph (`--n-neighbors`) and run UMAP with a fixed seed (scanpy). Each model gets its own UMAP; the axes are not comparable between models, only the grouping is.
+4. **Cache.** Coordinates are cached in `results/<dataset>/umap/coords/`, so re-plotting with other colours is instant. Use `--overwrite` to recompute.
+5. **Figures.** One figure per colour key, with every model as a panel: `results/<dataset>/figures/umap/umap_<key>_<layer>.png`.
+   - **Default keys:** the label (`cell_type`), `tissue_general`, the batch key (`dataset_id`) and `n_counts`.
+   - **Panel titles** give the layer, the dimension and, once `02_analysis.sh` has run, the model's kNN macro-F1.
+
+**Colours.** At most 8 colours are distinguishable, so for categorical keys the 8 most frequent categories are coloured and all others drawn grey ("other (N categories)").
+- With about 50 cells per type, the "most frequent" types are close to arbitrary. Choose them with `--highlight "B cell,T cell,..."` (applies to the first `--color` key), or rely on the `tissue_general` view.
+- `n_counts` is shown as log10 on a single-hue scale.
+
+**Reading it:**
+- **Good:** cells of a type or tissue group together.
+- **Warning:** colour-by-`dataset_id` panels that split cleanly by study mean the embedding mainly encodes batch.
+- **Warning:** a gradient in the `n_counts` panel means it encodes sequencing depth.
+- **Reference:** the random-init models and `random-proj512` show what "no learned structure" looks like.
+
+**Running it.** Models not yet extracted are skipped, so it can run while extraction continues:
+
+```bash
+bash scripts/03_umap.sh                 # CPU SLURM job (slurm.yaml `umap:`), all datasets in run.conf
+bash scripts/03_umap.sh --local         # here; about 10-30 s per model for 5,000 cells
+bash scripts/03_umap.sh --local --models scgpt-human,geneformer-v2-104m --datasets census_human_5k   # only these
+platonic-align umap --dataset census_human_5k --color cell_type --highlight "B cell,classical monocyte,astrocyte"
+```
 
 ## Expected running times
 

@@ -10,6 +10,7 @@
   align          all-pairs null-calibrated alignment (scalar + aggregation-aware)
   extras         intrinsic dimension and information imbalance
   plot           figures from results/
+  umap           UMAP of every model's embedding (sanity check), one grid per colour key
   sanity         synthetic replication of the width / depth confounder checks
 """
 
@@ -164,12 +165,20 @@ def slurm_extract(models: str = typer.Option("all"), datasets: str = typer.Optio
 
 @slurm_app.command("analysis")
 def slurm_analysis(datasets: str = typer.Option("all"), models: Optional[str] = None, env: str = "platonic_align",
-                   dry_run: bool = False):
-    """One GPU job per dataset running evaluate -> align -> extras -> plot (on --models, default: all extracted)."""
+                   dry_run: bool = False,
+                   group: str = typer.Option("dataset", help="dataset: one job per dataset; all: one job, "
+                                                             "datasets in sequence"),
+                   time: Optional[str] = typer.Option(None, help="time limit (default: slurm.yaml `analysis:`; "
+                                                                 "group=all multiplies it by the datasets)")):
+    """GPU job(s) running evaluate -> align -> extras -> plot per dataset (on --models, default: all extracted)."""
     from .slurm import submit_analysis
+    from .slurm.launcher import ANALYSIS_GROUPS
 
+    if group not in ANALYSIS_GROUPS:
+        raise typer.BadParameter(f"--group must be one of {ANALYSIS_GROUPS}")
     ms = _split(models, list(C.load_models(_cd()))) if models else None
-    for p in submit_analysis(_split(datasets, list(C.load_datasets(_cd()))), env, _cd(), dry_run=dry_run, models=ms):
+    for p in submit_analysis(_split(datasets, list(C.load_datasets(_cd()))), env, _cd(), dry_run=dry_run, models=ms,
+                             group=group, time=time):
         typer.echo(p)
 
 
@@ -303,6 +312,44 @@ def plot(dataset: str = typer.Option(...), reference: str = "mean_others"):
     for mode in df["mode"].unique():
         P.raw_vs_calibrated(df, mode, fig / f"raw_vs_calibrated_{mode.replace(':', '-')}.png")
     typer.echo(f"figures in {fig}")
+
+
+@app.command()
+def umap(dataset: str = typer.Option(...), models: Optional[str] = None,
+         layer: str = typer.Option("final", help="'final' or a layer index (negative = from the end)"),
+         color: Optional[str] = typer.Option(None, help="obs columns to colour by, comma-separated "
+                                                        "(default: label key, tissue_general, batch key, n_counts)"),
+         highlight: Optional[str] = typer.Option(None, help="categories to colour for the first colour key, "
+                                                            "comma-separated (default: the 8 most frequent)"),
+         n_neighbors: int = 15, n_pcs: int = 50, seed: int = 0, overwrite: bool = False):
+    """UMAP of each model's embedding, small multiples per colour key (results/<dataset>/figures/umap/)."""
+    from .data import load_probe
+    from .umap_plots import run_umaps
+
+    paths = C.load_paths(_cd())
+    ms = _split(models, list(C.load_models(_cd()))) if models else _store().models(dataset)
+    cols = [c.strip() for c in color.split(",")] if color else None
+    probe = load_probe(paths, dataset)
+    hl = None
+    if highlight:  # applies to the first colour key (default: the label key)
+        key = cols[0] if cols else probe.uns.get("platonic_align", {}).get("label_key", "cell_type")
+        hl = {key: [h.strip() for h in highlight.split(",") if h.strip()]}
+    outs = run_umaps(_store(), dataset, ms, probe, paths["results"] / dataset,
+                     layer=layer if layer == "final" else int(layer), color=cols, highlight=hl, overwrite=overwrite,
+                     n_pcs=n_pcs, n_neighbors=n_neighbors, seed=seed)
+    for p in outs:
+        typer.echo(p)
+
+
+@slurm_app.command("umap")
+def slurm_umap(datasets: str = typer.Option("all"), models: Optional[str] = None, env: str = "platonic_align",
+               layer: str = "final", dry_run: bool = False):
+    """One CPU job running `umap` for each dataset in sequence."""
+    from .slurm.launcher import submit_umap
+
+    ms = _split(models, list(C.load_models(_cd()))) if models else None
+    typer.echo(submit_umap(_split(datasets, list(C.load_datasets(_cd()))), env, _cd(), dry_run=dry_run, models=ms,
+                           layer=layer))
 
 
 @app.command()

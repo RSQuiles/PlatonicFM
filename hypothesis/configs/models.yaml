@@ -95,7 +95,7 @@ models:
 
   # ---------------------------------------------------------------- TranscriptFormer (3 sizes)
   # `transcriptformer download tf-sapiens|tf-exemplar|tf-metazoa` -> checkpoints/tf_*
-  # layers: indices passed to --embedding-layer-index (one inference run each; -1 = last)
+  # final-layer cell embedding only (the CLI has no layer selection)
   tf-sapiens:
     adapter: transcriptformer
     family: TranscriptFormer
@@ -103,7 +103,6 @@ models:
     env: pfm-transcriptformer
     checkpoint: transcriptformer/tf_sapiens
     species: [human]
-    layers: [-1]
     batch_size: 8
   tf-exemplar:
     adapter: transcriptformer
@@ -112,7 +111,6 @@ models:
     env: pfm-transcriptformer
     checkpoint: transcriptformer/tf_exemplar
     species: [human, mouse]
-    layers: [-1]
     batch_size: 8
   tf-metazoa:
     adapter: transcriptformer
@@ -121,7 +119,6 @@ models:
     env: pfm-transcriptformer
     checkpoint: transcriptformer/tf_metazoa
     species: [human, mouse]
-    layers: [-1]
     batch_size: 8
 
   # ---------------------------------------------------------------- architecture-only controls

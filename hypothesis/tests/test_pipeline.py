@@ -58,6 +58,12 @@ def test_end_to_end(cfg_dir, tmp_path):
     _run(cfg_dir, "align", "--dataset", "synthetic_1k")
     _run(cfg_dir, "extras", "--dataset", "synthetic_1k")
     _run(cfg_dir, "plot", "--dataset", "synthetic_1k")
+    out = _run(cfg_dir, "umap", "--dataset", "synthetic_1k", "--models", "pca50,hvg2000,random-proj512,scgpt-human")
+    umap_dir = tmp_path / "results" / "synthetic_1k" / "figures" / "umap"
+    assert {p.name for p in umap_dir.glob("*.png")} == {"umap_cell_type_final.png", "umap_batch_final.png",
+                                                         "umap_n_counts_final.png"}
+    assert len(list((tmp_path / "results" / "synthetic_1k" / "umap" / "coords").iterdir())) == 3  # scgpt skipped
+    _run(cfg_dir, "umap", "--dataset", "synthetic_1k", "--color", "cell_type", "--highlight", "type_1,type_3")
 
     import pandas as pd
 
@@ -106,10 +112,54 @@ def test_slurm_groups(cfg_dir):
     assert sum(l.startswith("pfm_step ") for l in text.splitlines()) == 6 and "pfm_summary" in text and "conda activate platonic_align" in text
     assert "--time=1-00:00:00" in text and "--gres=gpu:rtx4090:1" in text   # summed, capped at max_time
     p.unlink()
+    from platonic_align.slurm.launcher import submit_analysis
+
+    per_ds = submit_analysis(ds, config_dir=cfg_dir, dry_run=True, models=["pca50"])
+    assert [p.name for p in per_ds] == [f"pfm_analysis__{d}.sbatch" for d in ds]
+    one, = submit_analysis(ds, config_dir=cfg_dir, dry_run=True, models=["pca50"], group="all")
+    text = one.read_text()
+    assert one.name == "pfm_analysis_all.sbatch" and "--time=20:00:00" in text   # 2 x 10 h analysis limit
+    assert sum(l.startswith("pfm_step analysis ") for l in text.splitlines()) == 2 and "--models pca50" in text
+    for p in per_ds + [one]:
+        p.unlink()
     p, = submit_extractions(ms, ds, cfg_dir, dry_run=True, group="pair", local=True)   # local forces group=all
     assert p.name == "pfm_extract_local.sbatch"
     assert sum(l.startswith("pfm_step ") for l in p.read_text().splitlines()) == 6
     p.unlink()
+
+
+def test_transcriptformer_adapter(cfg_dir, tmp_path, monkeypatch):
+    import subprocess
+
+    import anndata as ad
+    import pandas as pd
+    import scipy.sparse as sp
+
+    from platonic_align.config import load_models, load_paths
+    from platonic_align.embeddings.adapters.base import get_adapter
+
+    n = 6
+    probe = ad.AnnData(sp.csr_matrix(np.random.poisson(1, (n, 4)).astype(np.float32)),
+                       obs=pd.DataFrame(index=[f"census_{i}" for i in range(n)]),
+                       var=pd.DataFrame({"ensembl_id": [f"ENSG{i:011d}" for i in range(4)]},
+                                        index=[f"ENSG{i:011d}" for i in range(4)]))
+    probe.uns["platonic_align"] = {"species": "human"}
+
+    def fake_run(cmd, check=True):  # mimics the CLI: obs rebuilt with a RangeIndex, one cell filtered out
+        assert "--embedding-layer-index" not in cmd
+        inp = ad.read_h5ad(cmd[cmd.index("--data-file") + 1])
+        keep = inp.obs.iloc[1:].reset_index(drop=True)
+        out = ad.AnnData(obs=keep, obsm={"embeddings": np.random.rand(len(keep), 3).astype(np.float32)})
+        out.write_h5ad(Path(cmd[cmd.index("--output-path") + 1]) / cmd[cmd.index("--output-filename") + 1])
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    spec = load_models(cfg_dir)["tf-sapiens"]
+    res = get_adapter(spec, load_paths(cfg_dir), device="cpu").extract(probe, "x")
+    assert res.cell_ids == [f"census_{i}" for i in range(1, n)]
+    assert list(res.layers) == [0] and res.final_layer == 0 and res.layers[0].shape == (n - 1, 3)
+    with pytest.raises(ValueError):
+        get_adapter({**spec, "layers": [3, -1]}, load_paths(cfg_dir), device="cpu").extract(probe, "x")
 
 
 def test_check(cfg_dir, tmp_path):

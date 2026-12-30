@@ -37,7 +37,7 @@ probe datasets ──► per-model extraction (SLURM, own conda env) ──► e
 | scGPT | whole-human | input + every block | CLS (scGPT's cell embedding) |
 | scFoundation | 100M | input + every block + normed encoder output | T, S, max, mean (`pool: all`) |
 | UCE | 4-layer, 33-layer | pos-enc + every block (CLS) + UCE embedding | CLS |
-| TranscriptFormer | sapiens, exemplar, metazoa | `--embedding-layer-index` per requested layer | model's cell embedding |
+| TranscriptFormer | sapiens, exemplar, metazoa | final layer only (the CLI has no layer selection) | model's cell embedding |
 | controls | random-init Geneformer-V2-104M and scGPT; PCA-50, HVG-2000, random projection, scVI | — | — |
 
 C2S-Scale, Tahoe-X1 and AIDO.Cell are not included in this version.

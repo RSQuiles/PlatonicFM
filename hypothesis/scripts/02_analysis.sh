@@ -2,23 +2,29 @@
 # Step 2: evaluate -> align -> extras -> plot for every dataset in run.conf, on the models in run.conf.
 # Refuses to start while embeddings are missing (see `platonic-align status`), unless --force.
 #
-#   bash scripts/02_analysis.sh              # one SLURM job per dataset
+#   bash scripts/02_analysis.sh              # SLURM job(s); grouping from run.conf (ANALYSIS_GROUP)
+#   bash scripts/02_analysis.sh --group all  # dataset: one job per dataset | all: one job, datasets in sequence
+#   bash scripts/02_analysis.sh --time 30:00:00   # time limit for the job(s)
 #   bash scripts/02_analysis.sh --dry-run    # only write slurm/jobs/pfm_analysis__*.sbatch
 #   bash scripts/02_analysis.sh --force      # run on whatever has been extracted so far
 #   bash scripts/02_analysis.sh --local      # run here, in sequence (e.g. inside an interactive GPU session)
 #   bash scripts/02_analysis.sh --local --quick   # fast first look: K=99 permutations, no layer grid
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 
-DRY=(); FORCE=0; LOCAL=0; QUICK=0
-for a in "$@"; do
+DRY=(); FORCE=0; LOCAL=0; QUICK=0; GROUP="${ANALYSIS_GROUP:-dataset}"; TIME=()
+while [ $# -gt 0 ]; do
+  a="$1"
   case "$a" in
+    --group) GROUP="$2"; shift ;;
+    --time) TIME=(--time "$2"); shift ;;
     --dry-run) DRY=(--dry-run) ;;
     --force) FORCE=1 ;;
     --local) LOCAL=1 ;;
     --quick) QUICK=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "unknown option $a"; exit 2 ;;
   esac
+  shift
 done
 [ "$QUICK" = 1 ] && [ "$LOCAL" = 0 ] && { echo "--quick only applies with --local"; exit 2; }
 
@@ -37,11 +43,13 @@ else
 fi
 
 if [ "$LOCAL" = 0 ]; then
-  section "submitting analysis jobs"
-  platonic-align slurm analysis --datasets "$DATASETS_CSV" ${MFLAG[@]+"${MFLAG[@]}"} ${DRY[@]+"${DRY[@]}"} || exit 1
+  section "submitting analysis jobs (group=$GROUP)"
+  platonic-align slurm analysis --datasets "$DATASETS_CSV" --group "$GROUP" ${MFLAG[@]+"${MFLAG[@]}"} \
+    ${TIME[@]+"${TIME[@]}"} ${DRY[@]+"${DRY[@]}"} || exit 1
   cat <<EOF
 
-monitor:  squeue --me ;  tail -f slurm/logs/pfm_analysis__<dataset>_<jobid>.out
+monitor:  squeue --me ;  tail -f slurm/logs/pfm_analysis_<...>_<jobid>.out
+step logs: slurm/logs/steps/<job>_<jobid>/analysis__<dataset>.log
 results:  results/<dataset>/{performance,alignment,intrinsic_dim,information_imbalance}.parquet
 figures:  results/<dataset>/figures/*.png
 EOF

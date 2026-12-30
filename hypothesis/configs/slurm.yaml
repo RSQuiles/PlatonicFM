@@ -20,3 +20,8 @@ log_dir: slurm/logs
 analysis:                 # overrides for `platonic-align slurm analysis`
   time: "10:00:00"
   mem_per_cpu: 64G        # 3 x 64G, as in the cluster's evaluation jobs
+
+umap:                     # overrides for `platonic-align slurm umap` (CPU job; UMAP of 5k cells takes seconds-minutes)
+  gpus: 0
+  time: "02:00:00"
+  mem_per_cpu: 16G

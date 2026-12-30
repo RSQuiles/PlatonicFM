@@ -205,17 +205,19 @@ def _extract_cmd(name: str, ds: str, spec: dict, cfg_flag: str, overwrite: bool)
             f" --device {'cuda' if spec.get('gpu', True) else 'cpu'}" + (" --overwrite" if overwrite else ""))
 
 
-def _steps_script(steps: List[Tuple[str, str, dict]], config_dir, overwrite: bool, s: dict) -> str:
-    cfg_flag = f" --config-dir {shlex.quote(str(config_dir))}" if config_dir else ""
+def _wrap_steps(steps: List[Tuple[str, str, str, str]], s: dict) -> str:
+    """Bash body running (label, dataset, env, command) steps through the pfm_step wrapper + summary."""
     activate_fn = s.get("activate", "conda activate {env}").format(env='"$1"')
     head = Template(_STEP_HELPERS).substitute(step_root=str(_log_dir(s) / "steps"), n_steps=len(steps),
                                               activate_fn=activate_fn)
-    body = []
-    for name, ds, spec in steps:
-        env = spec.get("env", "platonic_align")
-        body.append(f"pfm_step {shlex.quote(name)} {shlex.quote(ds)} {shlex.quote(env)} "
-                    + _extract_cmd(name, ds, spec, cfg_flag, overwrite))
+    body = [f"pfm_step {shlex.quote(label)} {shlex.quote(ds)} {shlex.quote(env)} {cmd}" for label, ds, env, cmd in steps]
     return head + "\n".join(body) + "\npfm_summary\n"
+
+
+def _steps_script(steps: List[Tuple[str, str, dict]], config_dir, overwrite: bool, s: dict) -> str:
+    cfg_flag = f" --config-dir {shlex.quote(str(config_dir))}" if config_dir else ""
+    return _wrap_steps([(name, ds, spec.get("env", "platonic_align"), _extract_cmd(name, ds, spec, cfg_flag, overwrite))
+                        for name, ds, spec in steps], s)
 
 
 def plan_extractions(models: Dict[str, dict], datasets: List[str], group: str = "pair",
@@ -266,20 +268,60 @@ def submit_extractions(models: Dict[str, dict], datasets: List[str], config_dir=
 
 
 # --------------------------------------------------------------------------- analysis jobs
+ANALYSIS_GROUPS = ("dataset", "all")
+
+
+def _analysis_cmd(ds: str, cfg_flag: str, mflag: str) -> str:
+    """One dataset's evaluate -> align -> extras -> plot, stopping at the first failing sub-step."""
+    lines = ["set -eo pipefail"]
+    for step in ("evaluate", "align", "extras", "plot"):
+        flag = mflag if step != "plot" else ""
+        lines.append(f'echo; echo "[$(date \'+%F %T\')] ----- {step} ({ds}) -----"')
+        lines.append(f"platonic-align{cfg_flag} {step} --dataset {shlex.quote(ds)}{flag}")
+    return "bash -c " + shlex.quote("\n".join(lines))
+
+
 def submit_analysis(datasets: List[str], env: str = "platonic_align", config_dir=None, dry_run: bool = False,
-                    models: Optional[Sequence[str]] = None) -> List[Path]:
-    paths = []
+                    models: Optional[Sequence[str]] = None, group: str = "dataset",
+                    time: Optional[str] = None) -> List[Path]:
+    """group=dataset: one job per dataset (pfm_analysis__<dataset>); group=all: one job running the datasets in
+    sequence (pfm_analysis_all; time = per-dataset limit x datasets, capped at max_time, unless ``time``).
+    Each dataset is one wrapped step (banner, step log, summary); a failing dataset does not stop the others."""
+    if group not in ANALYSIS_GROUPS:
+        raise ValueError(f"group must be one of {ANALYSIS_GROUPS}, got {group!r}")
     cfg_flag = f" --config-dir {shlex.quote(str(config_dir))}" if config_dir else ""
     mflag = f" --models {shlex.quote(','.join(models))}" if models else ""
-    for ds in datasets:
-        job = f"pfm_analysis__{ds}"
-        lines = []
-        for step in ("evaluate", "align", "extras", "plot"):
-            flag = mflag if step != "plot" else ""
-            lines.append(f'echo; echo "[$(date \'+%F %T\')] ===== {step} ({ds}) ====="')
-            lines.append(f"platonic-align{cfg_flag} {step} --dataset {shlex.quote(ds)}{flag}")
+    base = _settings(config_dir)
+    ana = dict(base.get("analysis", {}))
+    jobs = [(f"pfm_analysis__{ds}", [ds]) for ds in datasets] if group == "dataset" else [("pfm_analysis_all", list(datasets))]
+    paths = []
+    for job, dss in jobs:
+        override = dict(ana)
+        if time:
+            override["time"] = time
+        elif len(dss) > 1:
+            total = parse_time(_settings(config_dir, ana).get("time", "04:00:00")) * len(dss)
+            cap = base.get("max_time")
+            override["time"] = format_time(min(total, parse_time(cap)) if cap else total)
+        s = _settings(config_dir, override)
+        cmd = _wrap_steps([("analysis", ds, env, _analysis_cmd(ds, cfg_flag, mflag)) for ds in dss], s)
         p = PKG_ROOT / "slurm" / "jobs" / f"{job}.sbatch"
-        submit_script(render(job, env, "\n".join(lines), config_dir, _settings(config_dir).get("analysis", {})), p,
-                      dry_run)
+        log.info("%s: datasets %s", job, ", ".join(dss))
+        submit_script(render(job, env, cmd, config_dir, override), p, dry_run)
         paths.append(p)
     return paths
+
+
+def submit_umap(datasets: List[str], env: str = "platonic_align", config_dir=None, dry_run: bool = False,
+                models: Optional[Sequence[str]] = None, layer: str = "final") -> Path:
+    """One job (CPU by default, see `umap:` in slurm.yaml) running `platonic-align umap` per dataset."""
+    cfg_flag = f" --config-dir {shlex.quote(str(config_dir))}" if config_dir else ""
+    mflag = f" --models {shlex.quote(','.join(models))}" if models else ""
+    lines = []
+    for ds in datasets:
+        lines.append(f'echo; echo "[$(date \'+%F %T\')] ===== umap ({ds}) ====="')
+        lines.append(f"platonic-align{cfg_flag} umap --dataset {shlex.quote(ds)}{mflag} --layer {shlex.quote(str(layer))}")
+    override = {"gpus": 0, "time": "02:00:00", **_settings(config_dir).get("umap", {})}
+    p = PKG_ROOT / "slurm" / "jobs" / "pfm_umap.sbatch"
+    submit_script(render("pfm_umap", env, "\n".join(lines), config_dir, override), p, dry_run)
+    return p
