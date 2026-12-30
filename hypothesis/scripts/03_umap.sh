@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sanity check: UMAP of every model's embedding for every dataset in run.conf (models not yet
-# extracted are skipped). Figures: results/<dataset>/figures/umap/umap_<key>_<layer>.png
+# extracted are skipped). Figures: results/<dataset>/figures/<model>/umap_<key>_<layer>.png
 #
 #   bash scripts/03_umap.sh                  # one CPU SLURM job for all datasets
 #   bash scripts/03_umap.sh --local          # run here (e.g. in an interactive session)
@@ -38,7 +38,7 @@ if [ "$LOCAL" = 0 ]; then
   section "submitting UMAP job"
   platonic-align slurm umap --datasets "$DATASETS_CSV" --models "$MODELS_CSV" --layer "$LAYER" ${DRY[@]+"${DRY[@]}"} || exit 1
   echo "monitor: squeue --me ; tail -f slurm/logs/pfm_umap_<jobid>.out"
-  echo "figures: results/<dataset>/figures/umap/"
+  echo "figures: results/<dataset>/figures/<model>/umap_*.png"
   exit 0
 fi
 
@@ -48,5 +48,5 @@ for ds in "${DATASETS[@]}"; do
   platonic-align umap --dataset "$ds" --models "$MODELS_CSV" --layer "$LAYER" ${LOCAL_ARGS[@]+"${LOCAL_ARGS[@]}"} \
     || { echo "FAILED: umap $ds"; FAIL=1; }
 done
-section "figures in results/<dataset>/figures/umap/"
+section "figures in results/<dataset>/figures/<model>/umap_*.png"
 exit "$FAIL"

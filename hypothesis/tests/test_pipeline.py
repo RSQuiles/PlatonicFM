@@ -59,9 +59,11 @@ def test_end_to_end(cfg_dir, tmp_path):
     _run(cfg_dir, "extras", "--dataset", "synthetic_1k")
     _run(cfg_dir, "plot", "--dataset", "synthetic_1k")
     out = _run(cfg_dir, "umap", "--dataset", "synthetic_1k", "--models", "pca50,hvg2000,random-proj512,scgpt-human")
-    umap_dir = tmp_path / "results" / "synthetic_1k" / "figures" / "umap"
-    assert {p.name for p in umap_dir.glob("*.png")} == {"umap_cell_type_final.png", "umap_batch_final.png",
-                                                         "umap_n_counts_final.png"}
+    fig_dir = tmp_path / "results" / "synthetic_1k" / "figures"
+    for m in ("pca50", "hvg2000", "random-proj512"):
+        assert {p.name for p in (fig_dir / m).glob("umap_*.png")} == {
+            "umap_cell_type_final.png", "umap_batch_final.png", "umap_n_counts_final.png"}
+    assert not (fig_dir / "scgpt-human").exists()
     assert len(list((tmp_path / "results" / "synthetic_1k" / "umap" / "coords").iterdir())) == 3  # scgpt skipped
     _run(cfg_dir, "umap", "--dataset", "synthetic_1k", "--color", "cell_type", "--highlight", "type_1,type_3")
 

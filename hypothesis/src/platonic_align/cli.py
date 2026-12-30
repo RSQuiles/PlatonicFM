@@ -322,7 +322,7 @@ def umap(dataset: str = typer.Option(...), models: Optional[str] = None,
          highlight: Optional[str] = typer.Option(None, help="categories to colour for the first colour key, "
                                                             "comma-separated (default: the 8 most frequent)"),
          n_neighbors: int = 15, n_pcs: int = 50, seed: int = 0, overwrite: bool = False):
-    """UMAP of each model's embedding, small multiples per colour key (results/<dataset>/figures/umap/)."""
+    """UMAP of each model's embedding, one figure per colour key (results/<dataset>/figures/<model>/)."""
     from .data import load_probe
     from .umap_plots import run_umaps
 

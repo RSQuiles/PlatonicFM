@@ -161,7 +161,7 @@ A visual check that each embedding is sensible before trusting the alignment num
 2. **PCA.** If it is wider than 50 dimensions, reduce it with PCA to 50 (`--n-pcs`).
 3. **Graph and UMAP.** Build a 15-nearest-neighbour graph (`--n-neighbors`) and run UMAP with a fixed seed (scanpy). Each model gets its own UMAP; the axes are not comparable between models, only the grouping is.
 4. **Cache.** Coordinates are cached in `results/<dataset>/umap/coords/`, so re-plotting with other colours is instant. Use `--overwrite` to recompute.
-5. **Figures.** One figure per colour key, with every model as a panel: `results/<dataset>/figures/umap/umap_<key>_<layer>.png`.
+5. **Figures.** Each model gets its own folder, with one figure per colour key: `results/<dataset>/figures/<model>/umap_<key>_<layer>.png`. Colours are assigned from the probe, so a category has the same colour in every model's figures.
    - **Default keys:** the label (`cell_type`), `tissue_general`, the batch key (`dataset_id`) and `n_counts`.
    - **Panel titles** give the layer, the dimension and, once `02_analysis.sh` has run, the model's kNN macro-F1.
 

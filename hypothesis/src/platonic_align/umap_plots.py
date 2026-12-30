@@ -1,11 +1,12 @@
-"""UMAP sanity plots: one UMAP per model embedding, shown as small multiples per colour key.
+"""UMAP sanity plots: one UMAP per model embedding, one figure per colour key, saved per model in
+results/<dataset>/figures/<model>/umap_<key>_<layer>.png.
 
 For each model the stored embedding (final layer by default) is used as-is: optional PCA to
 ``n_pcs`` dimensions when wider, a kNN graph (``n_neighbors``, euclidean) and UMAP with a fixed
 seed (scanpy). Coordinates are cached per (model, layer) so re-plotting with other colours is
-instant. The figure for a colour key puts every model in one grid with shared colours, so
-"do cell types separate?", "is the embedding dominated by source dataset / sequencing depth?"
-can be judged side by side.
+instant. "Do cell types separate?" and "is the embedding dominated by source dataset /
+sequencing depth?" can be judged per model; colours are chosen from the probe (not per model),
+so the same category has the same colour in every model's figures.
 
 Colours follow the plotting conventions of ``plotting.py``: at most 8 categorical hues in fixed
 order (the 8 most frequent, or a chosen list); every other category is drawn in grey ("other")
@@ -75,7 +76,8 @@ def umap_grid(coords: Dict[str, pd.DataFrame], obs: pd.DataFrame, key: str, out:
     models = list(coords)
     ncol = min(4, len(models))
     nrow = int(np.ceil(len(models) / ncol))
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.1 * ncol, 3.0 * nrow + 0.8), squeeze=False, layout="constrained")
+    w, h = (4.6, 5.2) if len(models) == 1 else (3.1 * ncol, 3.0 * nrow + 0.8)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(w, h), squeeze=False, layout="constrained")
     n_cells = max(len(c) for c in coords.values())
     size = float(np.clip(12000 / n_cells, 0.5, 6))
     numeric = pd.api.types.is_numeric_dtype(obs[key])
@@ -116,7 +118,8 @@ def umap_grid(coords: Dict[str, pd.DataFrame], obs: pd.DataFrame, key: str, out:
         handles = [Line2D([], [], marker="o", ls="", color=colour[c], label=c) for c in cats]
         if n_other > 0:
             handles.append(Line2D([], [], marker="o", ls="", color=OTHER, label=f"other ({n_other} categories)"))
-        fig.legend(handles=handles, loc="outside lower center", ncol=min(3, len(handles)), fontsize=7,
+        fig.legend(handles=handles, loc="outside lower center", ncol=min(2 if len(models) == 1 else 3, len(handles)),
+                   fontsize=7,
                    frameon=False, labelcolor=TEXT)
     fig.suptitle(suptitle or f"UMAP per model, coloured by {key}", x=0.01, ha="left", color=TEXT)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -167,8 +170,9 @@ def run_umaps(store, dataset: str, models: Sequence[str], probe, results_dir: Pa
         raise RuntimeError(f"no extracted models to plot for {dataset}")
     tag = "final" if layer == "final" else f"layer{layer}"
     outs = []
-    for key in color:
-        out = results_dir / "figures" / "umap" / f"umap_{key}_{tag}.png"
-        outs.append(umap_grid(coords, probe.obs, key, out, titles, (highlight or {}).get(key),
-                              suptitle=f"{dataset}: UMAP per model ({tag} layer), coloured by {key}"))
+    for m in coords:
+        for key in color:
+            out = results_dir / "figures" / m / f"umap_{key}_{tag}.png"
+            outs.append(umap_grid({m: coords[m]}, probe.obs, key, out, titles, (highlight or {}).get(key),
+                                  suptitle=f"{dataset} / {m}: UMAP ({tag} layer), coloured by {key}"))
     return outs
