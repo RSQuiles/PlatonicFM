@@ -1,12 +1,15 @@
 # Defaults for every rendered job; models.yaml `slurm:` entries override per model.
+# Matches the cluster's GPU job header (partition gpu, --gres=gpu:rtx4090:1, --mem-per-cpu).
 partition: gpu
+cpu_partition: null       # partition for CPU-only jobs (gpus: 0); null = cluster default
 account: null
 qos: null
-time: "04:00:00"
-cpus: 8
-mem: 64G
+time: "04:00:00"          # per job; grouped extraction jobs (--group model|all) sum it over their steps
+max_time: "24:00:00"      # cap for those summed limits (set to your partition's maximum)
+cpus: 3
+mem_per_cpu: 32G          # total = cpus x mem_per_cpu (96G); set `mem:` instead for a total
 gpus: 1
-gpu_type: null            # e.g. a100 -> --gres=gpu:a100:1
+gpu_type: rtx4090         # -> --gres=gpu:rtx4090:1 (24 GB VRAM: lower batch_size in models.yaml on OOM)
 extra_sbatch: []          # raw lines, e.g. ["--constraint=a100_80gb"]
 env_setup: source "$(conda info --base)/etc/profile.d/conda.sh"
 activate: conda activate {env}
@@ -15,5 +18,5 @@ extra_lines:              # e.g. add "module load cuda/12.1"
 log_dir: slurm/logs
 
 analysis:                 # overrides for `platonic-align slurm analysis`
-  time: "06:00:00"
-  mem: 128G
+  time: "10:00:00"
+  mem_per_cpu: 64G        # 3 x 64G, as in the cluster's evaluation jobs

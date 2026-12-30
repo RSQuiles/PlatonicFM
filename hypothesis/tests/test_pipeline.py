@@ -78,9 +78,34 @@ def test_slurm_render(cfg_dir):
                   {"gpu_type": "a100", "time": "01:00:00"})
     assert "#SBATCH --gres=gpu:a100:1" in text and "conda activate pfm-scgpt" in text
     assert "#SBATCH --time=01:00:00" in text and "$(hostname)" in text
+    assert text.startswith("#!/bin/bash -l") and "%x_%j.out" in text and "--ntasks-per-node=1" in text
+    assert "#SBATCH --mem-per-cpu=" in text and "#SBATCH --partition=gpu" in text
+    cpu = render("pfm_cpu", "platonic_align", "true", cfg_dir, {"gpus": 0, "mem": "32G"})
+    assert "--gres" not in cpu and "--partition" not in cpu and "#SBATCH --mem=32G" in cpu
     out = _run(cfg_dir, "slurm", "extract", "--models", "scgpt-human,uce-33l", "--datasets", "census_human_5k",
                "--dry-run")
     assert "pfm_uce-33l__census_human_5k.sbatch" in out
+
+
+def test_slurm_groups(cfg_dir):
+    from platonic_align.config import load_models
+    from platonic_align.slurm.launcher import format_time, parse_time, plan_extractions, submit_extractions
+
+    specs = load_models(cfg_dir)
+    ms = {m: specs[m] for m in ("geneformer-v1-10m", "uce-33l", "pca50")}
+    ds = ["census_human_5k", "census_mouse_5k"]
+    assert len(plan_extractions(ms, ds, "pair")) == 6
+    by_model = plan_extractions(ms, ds, "model")
+    assert [j for j, _ in by_model] == ["pfm_geneformer-v1-10m", "pfm_uce-33l", "pfm_pca50"]
+    assert all(len(steps) == 2 for _, steps in by_model)
+    (job, steps), = plan_extractions(ms, ds, "all", pairs=[("pca50", "census_human_5k"), ("uce-33l", "census_mouse_5k")])
+    assert job == "pfm_extract_all" and len(steps) == 2
+    assert parse_time("1-02:03:04") == 93784 and format_time(93784) == "1-02:03:04" and parse_time("30") == 1800
+    p, = submit_extractions(ms, ds, cfg_dir, dry_run=True, group="all")
+    text = p.read_text()
+    assert sum(l.startswith("pfm_step ") for l in text.splitlines()) == 6 and "pfm_summary" in text and "conda activate platonic_align" in text
+    assert "--time=1-00:00:00" in text and "--gres=gpu:rtx4090:1" in text   # summed, capped at max_time
+    p.unlink()
 
 
 def test_check(cfg_dir, tmp_path):

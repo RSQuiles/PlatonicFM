@@ -1,10 +1,10 @@
-#!/bin/bash
+#!/bin/bash -l
 #SBATCH --job-name=$job_name
-#SBATCH --output=$log_dir/$job_name.%j.out
-#SBATCH --error=$log_dir/$job_name.%j.err
+#SBATCH --output=$log_dir/%x_%j.out
 #SBATCH --time=$time
+#SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=$cpus
-#SBATCH --mem=$mem
+$mem_line
 $gpu_line
 $partition_line
 $account_line

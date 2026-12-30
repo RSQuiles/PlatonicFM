@@ -119,7 +119,7 @@ for e in pfm-scgpt pfm-scfoundation pfm-transcriptformer pfm-scvi; do conda acti
 
 * The env files pin `torch` from PyPI (CUDA 12 builds). If `nvidia-smi` on a GPU node reports an older driver, reinstall
   torch in that env with `--index-url https://download.pytorch.org/whl/cu118` (scGPT needs `torch==2.1.2`).
-* Edit `configs/slurm.yaml` (partition, account, `gpu_type`, `module load ...` in `extra_lines`). Jobs already export
+* Check `configs/slurm.yaml` (set up for partition `gpu`, `rtx4090` GPUs, `--mem-per-cpu`; add `module load ...` in `extra_lines` if needed). Jobs already export
   `HF_HUB_OFFLINE=1` so nothing tries to reach Hugging Face.
 
 Then:

@@ -91,7 +91,7 @@ models:
     nlayers: 33
     batch_size: 8
     analysis_layers: "stride:4"
-    slurm: {time: "08:00:00", mem: 96G}
+    slurm: {time: "08:00:00", mem_per_cpu: 48G}
 
   # ---------------------------------------------------------------- TranscriptFormer (3 sizes)
   # `transcriptformer download tf-sapiens|tf-exemplar|tf-metazoa` -> checkpoints/tf_*
@@ -153,7 +153,7 @@ models:
     n_components: 50
     env: platonic_align
     gpu: false
-    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+    slurm: {gpus: 0, time: "00:30:00", mem_per_cpu: 16G}
   hvg2000:
     adapter: baselines
     family: baseline
@@ -161,7 +161,7 @@ models:
     n_hvg: 2000
     env: platonic_align
     gpu: false
-    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+    slurm: {gpus: 0, time: "00:30:00", mem_per_cpu: 16G}
   random-proj512:
     adapter: baselines
     family: baseline
@@ -169,7 +169,7 @@ models:
     n_components: 512
     env: platonic_align
     gpu: false
-    slurm: {gpus: 0, time: "00:30:00", mem: 32G}
+    slurm: {gpus: 0, time: "00:30:00", mem_per_cpu: 16G}
   scvi:
     adapter: baselines
     family: baseline

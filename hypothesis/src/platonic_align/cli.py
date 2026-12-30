@@ -1,6 +1,7 @@
 """Command-line interface:  platonic-align [--config-dir DIR] <command> ...
 
   list           models / datasets / which embeddings exist
+  status         which (model, dataset) embeddings exist for a selection (exit 1 if any missing)
   check          are all checkpoints, repos, probes and conda envs present? (run before submitting)
   prepare-data   build probe datasets (raw counts, identical cells for every model)
   extract        embed one probe dataset with one model (run inside that model's env)
@@ -114,32 +115,69 @@ def extract(model: str = typer.Option(...), dataset: str = typer.Option(...), de
 
 @slurm_app.command("extract")
 def slurm_extract(models: str = typer.Option("all"), datasets: str = typer.Option("all"), dry_run: bool = False,
-                  overwrite: bool = False, skip_existing: bool = True):
-    """One job per (model, dataset); each activates the model's own env."""
+                  overwrite: bool = False, skip_existing: bool = True,
+                  group: str = typer.Option("pair", help="pair: one job per (model, dataset); model: one job per "
+                                                          "model, datasets in sequence; all: a single job"),
+                  time: Optional[str] = typer.Option(None, help="time limit for every job (default: slurm.yaml; "
+                                                                "grouped jobs sum the per-step limits)")):
+    """Render/submit extraction jobs; each step activates its model's own env."""
     from .slurm import submit_extractions
+    from .slurm.launcher import GROUPS
 
+    if group not in GROUPS:
+        raise typer.BadParameter(f"--group must be one of {GROUPS}")
     specs = C.load_models(_cd())
     chosen = {m: specs[m] for m in _split(models, list(specs))}
     ds = _split(datasets, list(C.load_datasets(_cd())))
+    pairs = [(m, d) for m in chosen for d in ds]
     if skip_existing and not overwrite:
         store = _store()
-        todo = {}
-        for m, s in chosen.items():
-            missing = [d for d in ds if not store.exists(d, m)]
-            if missing:
-                todo[m] = s
-        chosen = todo
-    for p in submit_extractions(chosen, ds, _cd(), dry_run=dry_run, overwrite=overwrite):
+        done = [(m, d) for m, d in pairs if store.exists(d, m)]
+        if done:
+            typer.echo(f"skipping {len(done)} already extracted: " + ", ".join(f"{m}/{d}" for m, d in done))
+        pairs = [x for x in pairs if x not in done]
+    if not pairs:
+        typer.echo("nothing to extract")
+        return
+    jobs = submit_extractions(chosen, ds, _cd(), dry_run=dry_run, overwrite=overwrite, group=group, pairs=pairs,
+                              time=time)
+    typer.echo(f"{len(jobs)} job(s), {len(pairs)} extraction(s), group={group}" + (" [dry run]" if dry_run else ""))
+    for p in jobs:
         typer.echo(p)
 
 
 @slurm_app.command("analysis")
-def slurm_analysis(datasets: str = typer.Option("all"), env: str = "platonic_align", dry_run: bool = False):
-    """One GPU job per dataset running evaluate -> align -> extras -> plot."""
+def slurm_analysis(datasets: str = typer.Option("all"), models: Optional[str] = None, env: str = "platonic_align",
+                   dry_run: bool = False):
+    """One GPU job per dataset running evaluate -> align -> extras -> plot (on --models, default: all extracted)."""
     from .slurm import submit_analysis
 
-    for p in submit_analysis(_split(datasets, list(C.load_datasets(_cd()))), env, _cd(), dry_run=dry_run):
+    ms = _split(models, list(C.load_models(_cd()))) if models else None
+    for p in submit_analysis(_split(datasets, list(C.load_datasets(_cd()))), env, _cd(), dry_run=dry_run, models=ms):
         typer.echo(p)
+
+
+@app.command()
+def status(models: str = typer.Option("all"), datasets: str = typer.Option("all")):
+    """Which (model, dataset) embeddings exist; exits 1 if any is missing."""
+    specs, dsets = C.load_models(_cd()), C.load_datasets(_cd())
+    ms, ds = _split(models, list(specs)), _split(datasets, list(dsets))
+    store = _store()
+    missing = 0
+    typer.echo(f"{'model':32s} " + " ".join(f"{d[:18]:>18s}" for d in ds))
+    for m in ms:
+        cells = []
+        for d in ds:
+            if store.exists(d, m):
+                meta = store.meta(d, m)
+                cells.append(f"{f'ok {len(meta.layers)}L {meta.n_cells}c':>18s}")
+            else:
+                missing += 1
+                cells.append(f"{'MISSING':>18s}")
+        typer.echo(f"{m:32s} " + " ".join(cells))
+    typer.echo(f"{len(ms) * len(ds) - missing}/{len(ms) * len(ds)} extracted")
+    if missing:
+        raise typer.Exit(1)
 
 
 def _analysis_cfg(path: Optional[Path]):
