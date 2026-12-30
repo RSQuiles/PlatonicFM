@@ -26,8 +26,24 @@ bash scripts/02_analysis.sh              # 2. one analysis job per dataset; refu
 | Script | Options |
 |---|---|
 | `00_check.sh` | `--no-sanity` |
-| `01_extract.sh` | `--group pair\|model\|all`, `--dry-run`, `--overwrite`, `--time HH:MM:SS`, `--skip-check` |
+| `01_extract.sh` | `--group pair\|model\|all`, `--local` (run here in sequence), `--dry-run`, `--overwrite`, `--time HH:MM:SS`, `--skip-check` |
 | `02_analysis.sh` | `--dry-run`, `--force` (analyse whatever is extracted so far), `--local` (run here in sequence, e.g. in an interactive GPU session), `--local --quick` (K=99, no layer grid) |
+
+### Test run in an interactive GPU session
+
+Before submitting many jobs, run the same scripts inside one interactive allocation and watch each model:
+
+```bash
+srun --partition=gpu --gres=gpu:rtx4090:1 --cpus-per-task=3 --mem-per-cpu=32G --time=02:00:00 --pty bash -l
+cd /cluster/work/boeva/rquiles/PlatonicFM/hypothesis
+bash scripts/00_check.sh --no-sanity
+bash scripts/01_extract.sh --local                    # every model x dataset in sequence, in this shell
+bash scripts/02_analysis.sh --local --quick --force   # quick analysis of whatever has been extracted
+```
+
+- **Order.** `--local` always runs as one sequential job (`--group all`, job name `pfm_extract_local`), in the order of `MODELS` in `scripts/run.conf`. Put the models you want to try first at the top.
+- **Stopping early.** Press Ctrl-C once you're satisfied. Finished model × dataset pairs are kept: an embedding counts as done only after its `meta.json` is written, so an interrupted pair is redone. The real submission (`bash scripts/01_extract.sh`) then skips everything already extracted; add `--overwrite` to redo it.
+- **Logs.** Same as for jobs: banners and the summary go to the terminal, and the per-step logs to `slurm/logs/steps/pfm_extract_local_<id>/`.
 
 ### Extraction grouping (`--group`)
 

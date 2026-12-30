@@ -119,13 +119,19 @@ def slurm_extract(models: str = typer.Option("all"), datasets: str = typer.Optio
                   group: str = typer.Option("pair", help="pair: one job per (model, dataset); model: one job per "
                                                           "model, datasets in sequence; all: a single job"),
                   time: Optional[str] = typer.Option(None, help="time limit for every job (default: slurm.yaml; "
-                                                                "grouped jobs sum the per-step limits)")):
+                                                                "grouped jobs sum the per-step limits)"),
+                  local: bool = typer.Option(False, help="run here, in sequence (group=all), e.g. in an "
+                                                         "interactive GPU session, instead of submitting")):
     """Render/submit extraction jobs; each step activates its model's own env."""
     from .slurm import submit_extractions
     from .slurm.launcher import GROUPS
 
     if group not in GROUPS:
         raise typer.BadParameter(f"--group must be one of {GROUPS}")
+    if local and group != "pair":
+        typer.echo(f"--local runs every step in sequence here; ignoring --group {group}")
+    if local and time:
+        typer.echo("--local: ignoring --time")
     specs = C.load_models(_cd())
     chosen = {m: specs[m] for m in _split(models, list(specs))}
     ds = _split(datasets, list(C.load_datasets(_cd())))
@@ -139,9 +145,19 @@ def slurm_extract(models: str = typer.Option("all"), datasets: str = typer.Optio
     if not pairs:
         typer.echo("nothing to extract")
         return
-    jobs = submit_extractions(chosen, ds, _cd(), dry_run=dry_run, overwrite=overwrite, group=group, pairs=pairs,
-                              time=time)
-    typer.echo(f"{len(jobs)} job(s), {len(pairs)} extraction(s), group={group}" + (" [dry run]" if dry_run else ""))
+    import subprocess
+
+    try:
+        jobs = submit_extractions(chosen, ds, _cd(), dry_run=dry_run, overwrite=overwrite, group=group, pairs=pairs,
+                                  time=time, local=local)
+    except subprocess.CalledProcessError as e:
+        typer.echo(f"local extraction finished with failures (exit {e.returncode}); see the summary above")
+        raise typer.Exit(e.returncode)
+    except KeyboardInterrupt:
+        typer.echo("\ninterrupted: finished (model, dataset) pairs are kept; re-run to continue")
+        raise typer.Exit(130)
+    mode = "local" if local else f"group={group}"
+    typer.echo(f"{len(jobs)} job(s), {len(pairs)} extraction(s), {mode}" + (" [dry run]" if dry_run else ""))
     for p in jobs:
         typer.echo(p)
 

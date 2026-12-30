@@ -9,6 +9,8 @@ Extraction grouping (``group``):
   pair   one job per (model, dataset)                        job name pfm_<model>__<dataset>
   model  one job per model, its datasets in sequence          job name pfm_<model>
   all    one job, every model x dataset in sequence           job name pfm_extract_all
+``local=True`` renders the ``all`` script (job name pfm_extract_local) and runs it with bash in the
+current shell instead of sbatch, e.g. inside an interactive GPU allocation.
 Every (model, dataset) step inside a job is wrapped the same way: a START/END banner with
 timestamps, step index and duration in the job log, the step's own output also written to
 slurm/logs/steps/<job>_<jobid>/<model>__<dataset>.log, and a summary table at the end.
@@ -18,6 +20,7 @@ A failed step does not stop the job; the job exits non-zero if any step failed.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shlex
 import subprocess
@@ -75,11 +78,15 @@ def render(job_name: str, env: str, command: str, config_dir=None, override: Opt
     )
 
 
-def submit_script(text: str, path: Path, dry_run: bool = False) -> Optional[str]:
+def submit_script(text: str, path: Path, dry_run: bool = False, local: bool = False) -> Optional[str]:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, newline="\n")
     if dry_run:
         log.info("wrote %s (dry run)", path)
+        return None
+    if local:  # run here; #SBATCH lines are plain comments to bash. Raises CalledProcessError on failure.
+        log.info("running %s locally", path)
+        subprocess.run(["bash", str(path)], check=True, env={**os.environ, "SLURM_JOB_NAME": path.stem})
         return None
     out = subprocess.run(["sbatch", str(path)], check=True, capture_output=True, text=True).stdout.strip()
     log.info("%s -> %s", path.name, out)
@@ -232,9 +239,14 @@ def plan_extractions(models: Dict[str, dict], datasets: List[str], group: str = 
 
 def submit_extractions(models: Dict[str, dict], datasets: List[str], config_dir=None, dry_run: bool = False,
                        overwrite: bool = False, group: str = "pair",
-                       pairs: Optional[Sequence[Tuple[str, str]]] = None, time: Optional[str] = None) -> List[Path]:
+                       pairs: Optional[Sequence[Tuple[str, str]]] = None, time: Optional[str] = None,
+                       local: bool = False) -> List[Path]:
     paths = []
-    for job, steps in plan_extractions(models, datasets, group, pairs):
+    plan = plan_extractions(models, datasets, "all" if local else group, pairs)
+    if local:
+        plan = [("pfm_extract_local", steps) for _, steps in plan]
+        time = None
+    for job, steps in plan:
         names = list(dict.fromkeys(m for m, _ in steps))
         if len(steps) == 1:
             override = {**_job_override(models[names[0]]), **({"time": time} if time else {})}
@@ -247,8 +259,8 @@ def submit_extractions(models: Dict[str, dict], datasets: List[str], config_dir=
         cmd = _steps_script([(m, d, models[m]) for m, d in steps], config_dir, overwrite, s)
         text = render(job, first_env, cmd, config_dir, override)
         p = PKG_ROOT / "slurm" / "jobs" / f"{job}.sbatch"
-        submit_script(text, p, dry_run)
         log.info("%s: %d step(s): %s", job, len(steps), ", ".join(f"{m}/{d}" for m, d in steps))
+        submit_script(text, p, dry_run, local=local)
         paths.append(p)
     return paths
 

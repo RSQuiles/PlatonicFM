@@ -17,6 +17,6 @@ $activate
 $extra_lines
 set -u
 cd "$project_dir"
-echo "[$$(date)] host=$$(hostname) job=$$SLURM_JOB_ID"
+echo "[$$(date)] host=$$(hostname) job=$${SLURM_JOB_ID:-local}"
 $command
 echo "[$$(date)] done"

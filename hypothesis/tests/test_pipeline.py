@@ -106,6 +106,10 @@ def test_slurm_groups(cfg_dir):
     assert sum(l.startswith("pfm_step ") for l in text.splitlines()) == 6 and "pfm_summary" in text and "conda activate platonic_align" in text
     assert "--time=1-00:00:00" in text and "--gres=gpu:rtx4090:1" in text   # summed, capped at max_time
     p.unlink()
+    p, = submit_extractions(ms, ds, cfg_dir, dry_run=True, group="pair", local=True)   # local forces group=all
+    assert p.name == "pfm_extract_local.sbatch"
+    assert sum(l.startswith("pfm_step ") for l in p.read_text().splitlines()) == 6
+    p.unlink()
 
 
 def test_check(cfg_dir, tmp_path):
