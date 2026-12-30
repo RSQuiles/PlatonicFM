@@ -11,6 +11,10 @@ dependencies:
       - torch==2.1.2
       - torchtext==0.16.2
       - scgpt
+      - "numpy<2"               # torch 2.1 is built against NumPy 1.x (_ARRAY_API not found otherwise)
+      - ipython                 # scgpt.utils imports IPython but does not declare it
+      - "umap-learn<0.5.8"        # 0.5.8+ requires NumPy 2
+      - "ml-dtypes>=0.5,<0.6"     # jax (via scgpt deps) needs >=0.5; 0.7 requires NumPy 2
       - anndata
       - scanpy
       - pyyaml

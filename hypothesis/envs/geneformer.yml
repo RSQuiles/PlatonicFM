@@ -9,8 +9,9 @@ dependencies:
   - pip
   - pip:
       - torch>=2.1
-      - transformers>=4.40
-      - datasets
+      - transformers==4.46.3     # Geneformer pins 4.46; 5.x dropped top-level SpecialTokensMixin
+      - peft<0.14                # peft release matching transformers 4.46
+      - datasets<4               # 4.x+ needs huggingface-hub 1.x, transformers 4.46 needs <1.0
       - anndata
       - scanpy
       - pyyaml
